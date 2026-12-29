@@ -23,6 +23,10 @@ PRIVATE = ROOT / 'personal'
 LIMIT = 256 << 20
 
 
+def automatic_downloads():
+    return os.getenv('SHELF_AUTO') == '1'
+
+
 @contextmanager
 def database():
     db = sqlite3.connect(ROOT / 'shelf.sqlite', timeout=45)

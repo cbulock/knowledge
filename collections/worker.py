@@ -10,18 +10,17 @@ from bs4 import BeautifulSoup
 
 from acquire import BATCH, collect, discovery, fetch, normal
 from sources import INDEX
-from store import CACHE, database, commit_batch, writer, prune_orphans
+from store import CACHE, automatic_downloads, database, commit_batch, writer, prune_orphans
 
 
 def claim():
     with database() as db:
         db.execute('BEGIN IMMEDIATE')
-        auto = os.getenv('SHELF_AUTO', '1') == '1'
         row = db.execute(
             """SELECT j.*,g.days,g.states FROM jobs j JOIN groups g ON g.id=j.grp
            WHERE g.enabled AND j.enabled AND (j.status IN ('queued','pending') OR (? AND g.days>0 AND j.due<=?))
            ORDER BY j.status='queued' DESC, j.due, j.rowid LIMIT 1""",
-            (auto, int(time.time())),
+            (automatic_downloads(), int(time.time())),
         ).fetchone()
         if row:
             db.execute(

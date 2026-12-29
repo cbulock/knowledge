@@ -347,6 +347,25 @@ class LibraryTest(unittest.TestCase):
                 acquire.download(spec, target, None, lambda _: None)
         self.assertFalse(target.exists())
 
+    def test_downloads_require_explicit_opt_in(self):
+        with patch.dict(os.environ):
+            os.environ.pop('SHELF_AUTO', None)
+            self.assertFalse(serve.info()['auto'])
+            self.assertIsNone(worker.claim())
+
+            serve.configure(dict(group='food', source='outage-guide', refresh=True))
+            self.assertEqual('outage-guide', worker.claim()['id'])
+            self.assertIsNone(worker.claim())
+
+            for value in ('0', '', 'true'):
+                os.environ['SHELF_AUTO'] = value
+                self.assertFalse(serve.info()['auto'])
+                self.assertIsNone(worker.claim())
+
+            os.environ['SHELF_AUTO'] = '1'
+            self.assertTrue(serve.info()['auto'])
+            self.assertIsNotNone(worker.claim())
+
     def test_manual_batch_publishes_together(self):
         self.add('previous oats')
         source = 'outage-guide'

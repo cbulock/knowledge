@@ -10,39 +10,13 @@ The repository includes the app and a [catalog of publisher links](docs/sources.
 
 You'll need Git, Docker Desktop or Docker Engine with Compose v2, and internet access for the first build. Docker builds the entire app, including the PDF reader and English text recognition tools.
 
-> [!IMPORTANT]
-> **Start with manual downloads.** The default configuration schedules every public collection, which can use **over 200 GB** before updates and backups. The steps below start with an empty library so you can try one document first.
+**Automatic downloads are off by default.** A fresh library starts empty. Choose individual sources or [opt in to scheduled downloads](#automatic-downloads) after reviewing storage requirements.
 
-### 1. Get the app
+### 1. Start the reader
 
 ```sh
 git clone https://github.com/cbulock/knowledge.git
 cd knowledge/deploy
-```
-
-### 2. Pause automatic downloads
-
-Create a file named `.env` beside `compose.yaml` in the `deploy` folder. For a fresh clone, run the command for your shell.
-
-**macOS or Linux**
-
-```sh
-printf 'SHELF_AUTO=0\n' > .env
-```
-
-**Windows PowerShell**
-
-```powershell
-Set-Content -Path .env -Value 'SHELF_AUTO=0' -Encoding ascii
-```
-
-Run `docker compose config` and check that the reader environment shows `SHELF_AUTO: "0"`. If you see `"1"`, check the file location and any `SHELF_AUTO` value set in your shell before starting.
-
-### 3. Start the reader
-
-Build and start the service from the same `deploy` folder.
-
-```sh
 docker compose up --build -d
 docker compose ps
 ```
@@ -51,7 +25,7 @@ Open [Manage library](http://127.0.0.1:8080/?library=1). On a new installation y
 
 The reader uses port `8080` and the local archive viewer uses `8081`. Both listen on the host's loopback address. **There is no login.** Anyone who can reach the reader can view personal files and manage downloads. Keep both ports private. For a headless server, see the [SSH tunnel example](deploy/OFFLINE.md#raspberry-pi-4-with-64-bit-linux).
 
-### 4. Try one document
+### 2. Try one document
 
 - **From a publisher** — Under **All collections**, expand **Household skills**. Select **Download** beside **Michigan produce storage chart** from MSU Extension. When it says **On server**, open the [Directory](http://127.0.0.1:8080/) and search for `apples`. Open the chart to see the match highlighted.
 - **From your computer** — Select **Add document** and choose a PDF (up to 256 MiB) or UTF-8 text file (up to 32 MiB). For a quick test, save `Pack a spare flashlight.` in `checklist.txt`, add it, then search for `flashlight`.
@@ -92,7 +66,20 @@ Expand a collection in **Manage library** to see each title, publisher and downl
 
 Docker stores the library in a named volume mounted at `/library`. Check free space in **Manage library** and on your host or Docker Desktop disk. In a [sample inventory](deploy/COLLECTIONS.md#first-start), the U.S. atlas was about 17 GB and Michigan topographic sheets totaled 52 GB. Updating English Wikipedia can require over 100 GB of extra space while the current edition remains available.
 
-**Choose what to keep current.** Under **All collections**, set unwanted collections to **Manual** or clear **Updates** beside individual sources. Clearing **Enabled** hides a collection and keeps its saved files on disk. To start scheduled checks, change `SHELF_AUTO=0` to `SHELF_AUTO=1` in `deploy/.env` and run `docker compose up -d` from `deploy`. Switching back to `0` pauses schedules. Already queued downloads can continue.
+### Automatic downloads
+
+> [!WARNING]
+> Downloading every collection can use **over 200 GB** before updates and backups. All public sources start enabled, so choose your sources **before** turning on schedules.
+
+1. In **Manage library → All collections**, set collections you want to skip to **Manual**. Clear **Updates** beside individual sources you want to skip.
+2. Add `SHELF_AUTO=1` to `deploy/.env` beside `compose.yaml`. Create the file if needed.
+3. From `deploy`, run `docker compose up -d` to apply the change. The server can start downloading enabled sources immediately.
+
+To pause scheduled downloads, set `SHELF_AUTO=0` and run `docker compose up -d` again. Queued downloads and local text recognition continue. Clear **Updates** on a source to interrupt its download.
+
+If you're upgrading from a version that scheduled downloads by default, set `SHELF_AUTO=1` explicitly to keep those schedules running.
+
+### Managing the library
 
 | Task | Command or action |
 | --- | --- |

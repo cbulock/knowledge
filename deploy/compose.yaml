@@ -7,7 +7,7 @@ services:
       - "127.0.0.1:8081:8081"
     environment:
       CATALOG_URL: ${CATALOG_URL:-}
-      SHELF_AUTO: ${SHELF_AUTO:-1}
+      SHELF_AUTO: ${SHELF_AUTO:-0}
       SHELF_RESERVE_BYTES: ${SHELF_RESERVE_BYTES:-1073741824}
     volumes:
       - library:/library

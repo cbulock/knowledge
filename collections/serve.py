@@ -18,6 +18,7 @@ from store import (
     CACHE,
     ROOT,
     LIMIT,
+    automatic_downloads,
     database,
     init,
     catalog,
@@ -156,7 +157,7 @@ def info(inventory=False):
         groups=catalog(inventory),
         states=STATES,
         archivePort=ARCHIVE_PORT,
-        auto=os.getenv('SHELF_AUTO', '1') == '1',
+        auto=automatic_downloads(),
     )
 
 
