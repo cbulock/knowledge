@@ -1,0 +1,125 @@
+---
+import {
+  ArrowLeft, ArrowRight, ListFilter, Compass, Files, Globe, LibraryBig, Menu, Moon,
+  PanelLeft, Search, Shuffle, Sun, Upload, X, ChevronRight, History,
+  RadioTower, Cross, Droplets, Wheat, Flame, Wrench, Car, Navigation,
+  TreePine, Radio, House, BookOpen, Archive, Folder, FileText,
+} from '@lucide/astro'
+import '@fontsource-variable/source-serif-4'
+import '@fontsource-variable/dm-sans'
+import '../style.css'
+import '../shelf.css'
+const mark = 'M1 6 7 2v21l-6 4zm9 0 6-4v10l-6 4zm0 13 6-4v8l-6 4zm8-11 7-5v7l-7 5zm0 7 7 5v7l-7-5z'
+const subjects = {
+  emergency: RadioTower, medical: Cross, water: Droplets, food: Wheat,
+  energy: Flame, repair: Wrench, transport: Car, navigation: Navigation,
+  nature: TreePine, radio: Radio, household: House, reference: BookOpen,
+  archives: Archive, personal: Folder, other: FileText,
+}
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/><meta name="viewport" content="width=device-width"/>
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48"/>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any"/>
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180"/>
+  <title>Knowledge</title>
+</head>
+<body>
+  <a href="#main" class="skip">Skip to content</a>
+  <aside id="sidebar" aria-label="Library navigation">
+    <div class="brand-row">
+      <a class="logo" href="/">
+        <svg width="26" height="28" viewBox="0 0 26 28" aria-hidden="true"><path fill="currentColor" d={mark}/></svg>
+        Knowledge
+      </a>
+      <button id="dismiss" aria-label="Close menu"><X/></button>
+    </div>
+    <nav aria-label="Browse">
+      <a id="directory" href="/"><LibraryBig/>Directory</a>
+      <a class="wikipedia" hidden><Globe/>Wikipedia</a>
+      <details id="history" hidden>
+        <summary><History/>Recently read</summary>
+        <div id="recent"></div><button id="clear">Clear history</button>
+      </details>
+    </nav>
+    <div class="sidebar-list">
+      <h2 id="collection-label" hidden>Collections</h2>
+      <nav id="collections" aria-label="Collections"></nav>
+    </div>
+    <div class="bottom">
+      <a href="/?library=1" id="library"><Files/>Manage library</a>
+      <button class="theme" id="theme" aria-label="Switch theme"><Moon/><Sun/></button>
+    </div>
+  </aside>
+  <div id="scrim" hidden></div>
+  <div id="workspace">
+    <header id="bar">
+      <button id="menu" aria-label="Open collections" aria-controls="sidebar" aria-expanded="false"><Menu/><PanelLeft/><span>Collections</span></button>
+      <a class="logo" href="/"><svg width="23" height="25" viewBox="0 0 26 28" aria-hidden="true"><path fill="currentColor" d={mark}/></svg>Knowledge</a>
+      <a class="wikipedia" hidden><Globe/>Wikipedia</a>
+      <a id="back" href="/"><ArrowLeft/><span>Directory</span></a>
+      <button class="theme" aria-label="Switch theme"><Moon/><Sun/></button>
+    </header>
+    <main id="main" tabindex="-1">
+      <form role="search" id="search" hidden>
+        <Search/><input id="q" type="search" aria-label="Search" placeholder="Search all collections" maxlength="300" required/>
+        <label class="scope"><ListFilter/><select id="sources" aria-label="Search source"></select></label>
+        <button aria-label="Search" type="submit"><span>Search</span><ArrowRight/></button>
+      </form>
+      <div id="status" role="status"></div>
+      <section id="listing" hidden>
+        <div class="heading">
+          <h1 id="listTitle">Directory</h1>
+          <button id="random" hidden aria-label="Random article"><Shuffle/><span>Random article</span></button>
+        </div>
+        <nav id="letters" aria-label="Filter by first letter"></nav>
+        <div id="results" aria-live="polite"></div>
+        <nav id="pager" aria-label="Pages"></nav>
+      </section>
+      <section id="manage" hidden>
+        <div class="heading">
+          <div><h1>Manage library</h1><p id="space"></p></div>
+          <div class="manage-actions">
+            <button id="import"><Upload/>Import package</button>
+            <button class="primary" id="add-manual" hidden><Upload/>Add document</button>
+          </div>
+        </div>
+        <input id="file" type="file" accept=".okp" hidden/>
+        <input hidden id="manual-file" type="file" multiple accept=".pdf,.txt"/>
+        <div id="transfers" role="status"></div>
+        <div id="shelf" hidden>
+          <div class="inventory-heading">
+            <h2 id="inventory-count"></h2>
+            <span id="inventory-size"></span>
+          </div>
+          <div id="stock-filters" role="group" aria-label="Filter collections">
+            <button data-filter="all">All collections</button>
+            <button data-filter="saved">On server</button>
+            <button data-filter="missing">Missing</button>
+            <button data-filter="issues">Needs attention</button>
+          </div>
+          <p id="shelf-mode" class="shelf-note" hidden>Automatic downloads are paused on this server.</p>
+          <p id="inventory-error" class="shelf-note problem" hidden>Couldn’t refresh the inventory. Showing the last known status.</p>
+          <div class="shelf-note" id="shelf-note" role="status"></div>
+          <div id="shelf-rows"></div>
+        </div>
+        <h2>Installed .okp packages</h2>
+        <div id="installed"></div>
+        <div class="heading"><h2>Package catalog</h2><button id="refresh">Refresh</button></div>
+        <div id="catalog"></div>
+      </section>
+
+      <section id="reading" hidden>
+        <div class="byline"><small id="origin"></small><a id="wiki-search" hidden><Search/>Search Wikipedia</a></div>
+        <h1 id="title"></h1><article></article><footer id="attribution"></footer>
+      </section>
+    </main>
+  </div>
+  {Object.entries(subjects).map(([name, Icon]) => <template id={'icon-'+name}><Icon/></template>)}
+  <template id="result"><a class="result"><span class="symbol"></span><div class="copy"><b></b><small></small></div><span class="format"></span><ChevronRight/></a></template>
+  <template id="empty"><div class="empty"><Compass/><h2>Add your first collection</h2><a href="/?library=1" class="primary"><Upload/>Open library</a></div></template>
+  <script src="../client.ts"></script>
+</body>
+</html>

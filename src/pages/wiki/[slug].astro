@@ -1,0 +1,47 @@
+---
+import fs from "fs";
+import path from "path";
+import { marked } from "marked";
+import getPath from "dumpster-dip/nested-path";
+import Layout from "../../layouts/wiki.astro";
+
+const slug = Astro.params.slug;
+const relativePath = getPath(slug).replace(/\.txt$/, ".md"); // if using .md instead of .txt
+const filePath = path.resolve("./content/wiki", relativePath);
+
+let html = "";
+let title = slug.replace(/_/g, ' ');
+
+if (fs.existsSync(filePath)) {
+  const markdown = fs.readFileSync(filePath, "utf8").replace(/\\n/g, '\n');
+  html = marked.parse(markdown);
+} else {
+  html = `<p>Article not found: ${slug}</p>`;
+}
+
+export async function getStaticPaths() {
+  const baseDir = "./content/wiki";
+  const paths = [];
+
+  function walk(dir) {
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+      } else if (entry.isFile() && entry.name.endsWith(".md")) {
+        const slug = entry.name.replace(/\.md$/, ""); // just the filename
+        paths.push({ params: { slug } }); // flat slug like "Dennis_Rodman"
+      }
+    }
+  }
+
+  walk(baseDir);
+
+  return paths;
+}
+---
+
+<Layout title={title}>
+  <article set:html={html} />
+</Layout>

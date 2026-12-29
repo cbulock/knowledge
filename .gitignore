@@ -1,4 +1,14 @@
-node_modules
+node_modules/
 *.log
-
-content/wiki
+.tools/
+.astro/
+dist/
+content/
+dumps/
+public/search/
+public/search-index.json
+artifacts/
+library/
+*.exe
+.env
+.web-cache/

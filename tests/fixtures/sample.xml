@@ -1,0 +1,18 @@
+<mediawiki><page><title>Earth</title><ns>0</ns><id>219</id><revision><id>1</id><text>{{Infobox planet|name=Earth|image=Globe.png|caption=Planet Earth|moons=1}}
+'''Earth''' is our home planet. See [[Stellar birthline]].
+== Orbit ==
+&lt;math&gt;a^2+b^2=c^2&lt;/math&gt;
+{| class="wikitable"
+! Body !! Radius
+|-
+| Earth || 6371 km
+|}
+</text></revision></page>
+<page><title>Stellar birthline</title><ns>0</ns><id>931389</id><revision><id>1</id><text>The '''stellar birthline''' relates effective temperature and luminosity on the [[Hertzsprung–Russell diagram]]. See [[Leap day]].
+[[File:Plot.png|thumb|Stellar diagram]]</text></revision></page>
+<page><title>Hertzsprung–Russell diagram</title><ns>0</ns><id>4</id><revision><id>3</id><text>A plot of the luminosity of stars.</text></revision></page>
+<page><title>Leap day</title><ns>0</ns><id>5</id><redirect title="February 29"/></page>
+<page><title>February 29</title><ns>0</ns><id>7</id><revision><text>A day in a leap year.</text></revision></page>
+<page><title>C++</title><ns>0</ns><id>9</id><revision><text>A programming language.</text></revision></page>
+<page><title>SEAT</title><ns>0</ns><id>10</id><revision><text>A manufacturer.</text></revision></page>
+<page><title>Seat</title><ns>0</ns><id>11</id><revision><text>A place to sit.</text></revision></page></mediawiki>

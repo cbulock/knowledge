@@ -1,0 +1,21 @@
+body {
+    font-family: system-ui, sans-serif;
+    line-height: 1.6;
+    padding: 2rem;
+    max-width: 800px;
+    margin: auto;
+    background: #fefefe;
+    color: #222;
+  }
+
+  header nav {
+    margin-bottom: 2rem;
+    font-size: 0.9rem;
+  }
+
+  footer {
+    margin-top: 3rem;
+    font-size: 0.8rem;
+    text-align: center;
+    color: #888;
+  }
