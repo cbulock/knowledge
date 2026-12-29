@@ -1,98 +1,119 @@
 # Offline Knowledge
 
-A self-hosted offline library for household preparedness. Search public guides, equipment manuals, maps, local documents and Wikipedia in one reader. The Docker image includes the Astro interface, Go reader, collection worker and PDF tools. Wikipedia and Wiktionary articles open directly in Knowledge from Kiwix ZIM files. The street atlas and supplemental archives use a separate viewer.
+Build a searchable library on your own computer and keep using it without an internet connection. Save public guides, maps and Wikipedia alongside your own PDFs and notes. Search across collections, open a PDF at the matching page, or browse a downloaded atlas.
 
-## Start the reader
+The repository includes the app and a [catalog of publisher links](docs/sources.md). Downloads and personal documents are stored in your local Docker volume.
 
-**Storage and bandwidth** — All 14 collections start enabled. The server starts downloading automatically. The large sources alone can exceed 200 GB before update space, rollback copies or personal documents. For a small trial, set `SHELF_AUTO=0` in the Compose environment before starting, then use **Manage library → Collections → Check** on individual sources. See [collection setup, schedules and signed transfers](deploy/COLLECTIONS.md).
+[Quick start](#quick-start) · [Available sources](#available-sources) · [Storage and updates](#storage-and-updates) · [Offline installation](deploy/OFFLINE.md) · [Troubleshooting](#troubleshooting)
 
-For an offline machine, use the [transfer and installation instructions](deploy/OFFLINE.md). To build locally with Docker Desktop or Docker Engine and Compose, run from the repository root.
+## Quick start
 
-```sh
-docker compose -f deploy/compose.yaml up --build -d
-```
+You'll need Git, Docker Desktop or Docker Engine with Compose v2, and internet access for the first build. Docker builds the entire app, including the PDF reader and English text recognition tools.
 
-Open the [Directory](http://127.0.0.1:8080/) to browse documents across enabled collections. On phones, use the header menu to choose a collection. Open [Manage library](http://127.0.0.1:8080/?library=1) to select sources and update intervals. Use **Add document** for personal PDFs or text. For a separate `.okp` edition, import text first, then its matching images if desired. Library data lives in a named Docker volume. Keep a copy of your packages outside Docker for recovery.
+> [!IMPORTANT]
+> **Start with manual downloads.** The default configuration schedules every public collection, which can use **over 200 GB** before updates and backups. The steps below start with an empty library so you can try one document first.
 
-The default binding is loopback. This is a single-owner application. Anyone with access to the service can install data. Use trusted packages and keep the service private. A checksum detects transfer errors but cannot authenticate a publisher. One container must own each writable library volume.
-
-## Read a PDF
-
-Open a PDF from the Directory to resume reading on this browser. Browse thumbnails, enter a page number or scroll through the document. Pinch to zoom on a touch screen. Use **+** and **−** to zoom, **0** to fit the width and **Page Up** or **Page Down** to change pages.
-
-Library search opens the matching page and highlights the words it finds. Use **Ctrl+F** or **⌘F** to search again, **Enter** and **Shift+Enter** to move between matches, and **Escape** to close Find. A quick lookup keeps your previous reading position until you navigate. **Clear history** removes saved positions.
-
-Open **Document details** for the original download, source information, extracted text and related map links. English text recognition runs locally for existing and new scans. You can read the original while processing continues. See [offline PDF processing](deploy/COLLECTIONS.md#offline-pdf-processing) for progress and limitations.
-
-## Try a small library
-
-The [collection verification notes](docs/collections-verification.md) cover disconnected imports, household transfer checks, map coverage and the limits of the workstation tests.
-
-On a connected build computer with Node.js 24.19 or a compatible recent Node 24 release, install dependencies and generate the sample collections.
+### 1. Get the app
 
 ```sh
-npm ci
-npm run fixtures
+git clone https://github.com/cbulock/knowledge.git
+cd knowledge/deploy
 ```
 
-Open `artifacts/samples/catalog.json` to identify the current files. Import the Simple English text, its image package and the second text package. The second source is test data with a deliberately duplicated title and article ID. The two illustrations here are test images.
+### 2. Pause automatic downloads
 
-Try searching for **Earth**, **C++** or **effective temperature and luminosity**. Browse the directory or use Random article. The last six articles are stored in the current browser and can be cleared under **Recently read** in the sidebar.
+Create a file named `.env` beside `compose.yaml` in the `deploy` folder. For a fresh clone, run the command for your shell.
 
-## Read Wikipedia offline
-
-Open **Manage library → General reference** and choose **Check** for Simple English Wikipedia, English Wikipedia or Wiktionary. Choose **Wikipedia** in the sidebar or phone header to open the offline main page. Knowledge prefers English Wikipedia when both editions are installed. Global search includes Wikipedia articles, while the main Directory lists documents. Select an edition in search to browse its A–Z index, search the full text or open a random article. Images and article links come from the same local edition. Links marked ↗ open external sources and can require internet access.
-
-## Build an optional custom Wikipedia edition
-
-Use an expanded Wikimedia pages-articles XML file containing one current revision per page. Keep an untouched copy of the source dump. Choose a unique lowercase edition ID on every release. One builder should publish to an output directory at a time.
+**macOS or Linux**
 
 ```sh
-npm run edition -- dumps/simplewiki-latest-pages-articles.xml artifacts/catalog simplewiki local-2025 "Simple English Wikipedia"
+printf 'SHELF_AUTO=0\n' > .env
 ```
 
-The builder reads the XML twice. It maps page IDs and redirects, then converts articles in batches and builds the SQLite FTS5 index. It prints the input fingerprint, counts, unresolved redirects and output hash. Allow disk space for both the staging database and the final package. Only publish files listed in the completed catalog.
+**Windows PowerShell**
 
-The renderer supports wiki links, common formatting, headings, lists, infoboxes, figures, tables and many equations. It implements a subset of MediaWiki. Complex templates, reference lists, nested tables and unusual math can lose details. Unsupported formulas fall back to source notation. Non-article namespaces are omitted. Check new sources before publishing them. Keep original credits and license details with distributed material.
+```powershell
+Set-Content -Path .env -Value 'SHELF_AUTO=0' -Encoding ascii
+```
 
-The [builder image](deploy/builder.Dockerfile) runs the same pipeline. Build it on the preparation machine. Mount the source directory read-only at `/input` with `dump.xml` and a writable directory at `/output`.
+Run `docker compose config` and check that the reader environment shows `SHELF_AUTO: "0"`. If you see `"1"`, check the file location and any `SHELF_AUTO` value set in your shell before starting.
+
+### 3. Start the reader
+
+Build and start the service from the same `deploy` folder.
 
 ```sh
-docker build -t offline-knowledge-builder -f deploy/builder.Dockerfile .
-docker run --rm --network none -v /absolute/input:/input:ro -v /absolute/output:/output offline-knowledge-builder
+docker compose up --build -d
+docker compose ps
 ```
 
-## Optional images
+Open [Manage library](http://127.0.0.1:8080/?library=1). On a new installation you'll see **0 documents on server** and **Automatic downloads are paused on this server.** The **Missing** count includes sources you haven't downloaded yet.
 
-XML does not include image files. For a local build, provide a JSON object mapping the original media name to a local file and credit. Paths are relative to the JSON file. The builder converts the images to WebP. Each media package represents a complete selection for a specific text database.
+The reader uses port `8080` and the local archive viewer uses `8081`. Both listen on the host's loopback address. **There is no login.** Anyone who can reach the reader can view personal files and manage downloads. Keep both ports private. For a headless server, see the [SSH tunnel example](deploy/OFFLINE.md#raspberry-pi-4-with-64-bit-linux).
 
-```json
-{
-  "Example.png": { "path": "example.png", "credit": "Creator, source, license and modifications" }
-}
-```
+### 4. Try one document
 
-```sh
-npm run media -- artifacts/catalog simplewiki credits.json
-```
+- **From a publisher** — Under **All collections**, expand **Household skills**. Select **Download** beside **Michigan produce storage chart** from MSU Extension. When it says **On server**, open the [Directory](http://127.0.0.1:8080/) and search for `apples`. Open the chart to see the match highlighted.
+- **From your computer** — Select **Add document** and choose a PDF (up to 256 MiB) or UTF-8 text file (up to 32 MiB). For a quick test, save `Pack a spare flashlight.` in `checklist.txt`, add it, then search for `flashlight`.
 
-For Wikimedia Commons, set `WIKI_AGENT` to an identifying user agent with contact information. This example requests just the two acceptance images. Omitting the names requests every referenced file and can take days. Review rights, credits and the missing-file report before distribution.
+You can close the browser while downloads run. Return to **Manage library → On server** to see saved documents. **Check now** queues every enabled source in a collection, so use the individual **Download** button for a small trial.
 
-```sh
-npm run media -- artifacts/catalog simplewiki --commons "The Blue Marble (remastered).jpg" "HR Diagram Stellar birthline.png"
-```
+## Available sources
 
-To build all referenced images, run `npm run media -- artifacts/catalog simplewiki --commons`. This produces still WebP images up to 960 pixels wide. The builder batches Commons metadata requests, downloads at most two images at once and pauses on rate limits. Files without a supported license, source or creator are recorded alongside unavailable files in `.gaps.ndjson`.
+The [full catalog](docs/sources.md) lists **66 sources in 13 public collections**, plus a **Personal library** for your own documents. One source can supply a single guide, hundreds of maps or an entire encyclopedia. Most guides cover the United States, and several focus on Michigan. Select a collection below for the complete list of titles and publisher links.
 
-Full builds save progress every 20 references in `.media-cache` beside the catalog directory. Check the edition's `.progress.json` for counts, the projected package size in bytes and any retry time. Run the same command after an interruption to reuse the saved images. Keep the cache until the build finishes. Allow space for a cached copy of the text database and two copies of the media package (checkpoint and release). The catalog switches only after the inventory is complete and the database passes verification.
+| Collection | Sources | Examples and publishers |
+| --- | ---: | --- |
+| [Emergency preparedness](docs/sources.md#emergency-preparedness) | 3 | American Red Cross winter storms, FEMA hazard guides, FDNY apartment preparedness for New York City |
+| [Medical and first aid](docs/sources.md#medical-and-first-aid) | 3 | FDA power outage workbook for medical devices, American Heart Association CPR guide, Stop the Bleed posters |
+| [Water and sanitation](docs/sources.md#water-and-sanitation) | 8 | EPA and CDC drinking water guidance, septic systems, Michigan EGLE well records by county |
+| [Food and agriculture](docs/sources.md#food-and-agriculture) | 10 | USDA home canning, FoodSafety.gov outage charts, extension guides to seeds and poultry, NOAA Michigan frost dates |
+| [Energy and heating](docs/sources.md#energy-and-heating) | 4 | U.S. Department of Energy insulation and battery storage guides, EPA wood heating guidance, Windsor stove manual |
+| [Home and equipment repair](docs/sources.md#home-and-equipment-repair) | 8 | Kansas State home maintenance, Honda EU2200i manuals by serial range, Zoeller sump pump manual |
+| [Transportation](docs/sources.md#transportation) | 4 | NHTSA and Michigan State Police winter driving guides, Michigan DOT bicycle maps, Honda GX160 and GX200 manual |
+| [Navigation](docs/sources.md#navigation) | 4 | OpenStreetMap U.S. street atlas, USGS topographic sheets by state, Michigan DNR forest roads and inland lakes |
+| [Nature and wildlife](docs/sources.md#nature-and-wildlife) | 4 | Michigan DNR tree identification, Michigan health department tick guides and regional fish advisories |
+| [Communications](docs/sources.md#communications) | 4 | NOAA weather radio county codes and frequencies, National Weather Service transmitter lists and Midland WR-120 troubleshooting |
+| [Household skills](docs/sources.md#household-skills) | 5 | Extension guides to clothing repair, pantry staples, budget cooking and produce storage |
+| [General reference](docs/sources.md#general-reference) | 4 | English and Simple English Wikipedia with images, English Wiktionary, OpenStax Astronomy preface |
+| [Supplemental archives](docs/sources.md#supplemental-archives) | 5 | iFixit repair guides and Stack Exchange archives for Home Improvement, Bicycles, Gardening and Cooking |
+| Personal library | Local | Your PDFs, scanned manuals and plain text notes |
 
-## Publish and update
+Expand a collection in **Manage library** to see each title, publisher and download status. The [source registry](collections/sources.py) lists the URLs and formats. Publishers can move or restrict files. Saved copies reflect their publication dates, and time-sensitive guidance can change.
 
-Copy the versioned files to a static host first, then replace `catalog.json` last. Set `CATALOG_URL` to the full catalog URL reachable from the container and recreate the service. For a catalog on the host using Docker Desktop, the host name inside the container is `host.docker.internal`. The reader needs no catalog connection to start or use installed content.
+### Finding things offline
 
-In **Manage library**, use **Refresh** and choose **Download** or **Update**. Keep the page open while the transfer runs. The reader stages content on disk, verifies the length, checksum and schema, opens the edition and switches the local catalog in a transaction. An interrupted update leaves the previous edition active. A replacement text database invalidates unmatched media. Restore an older edition by importing its saved packages. The [package contract](contracts/README.md) describes the files.
+- **PDFs** — Open a result to jump to a match. Use **Ctrl+F** or **⌘F** to search within the document, **Enter** and **Shift+Enter** to move between matches, and **Escape** to close search. Browse thumbnails, jump to a page, pinch to zoom or press **0** to fit the width. Opening from the Directory resumes reading in the same browser. A quick search keeps your place until you navigate.
+- **Scans** — English text recognition runs locally in the background for new and existing scans, even with scheduled downloads paused. Check progress in **Manage library**. Open **Document details** for the original file and extracted text. [Recognition limits](deploy/COLLECTIONS.md#offline-pdf-processing) apply to handwriting, small labels and mixed pages.
+- **Wikipedia and Wiktionary** — Download an edition under **General reference**. Use the **Wikipedia** shortcut to open an installed encyclopedia or select an edition in search to browse A–Z. Global search includes articles. The main Directory lists documents. The standard editions use Kiwix archives and need no custom build.
+- **Maps and archives** — Under **Navigation → Topographic states**, choose states before downloading US Topo. Michigan is selected initially. Search downloaded sheets by name or coordinates such as `42.96, -85.67`. The street atlas and supplemental archives use **Open offline archive** on port `8081`. The atlas has its own place search.
+
+## Storage and updates
+
+Docker stores the library in a named volume mounted at `/library`. Check free space in **Manage library** and on your host or Docker Desktop disk. In a [sample inventory](deploy/COLLECTIONS.md#first-start), the U.S. atlas was about 17 GB and Michigan topographic sheets totaled 52 GB. Updating English Wikipedia can require over 100 GB of extra space while the current edition remains available.
+
+**Choose what to keep current.** Under **All collections**, set unwanted collections to **Manual** or clear **Updates** beside individual sources. Clearing **Enabled** hides a collection and keeps its saved files on disk. To start scheduled checks, change `SHELF_AUTO=0` to `SHELF_AUTO=1` in `deploy/.env` and run `docker compose up -d` from `deploy`. Switching back to `0` pauses schedules. Already queued downloads can continue.
+
+| Task | Command or action |
+| --- | --- |
+| Stop and resume | Run `docker compose stop` and later `docker compose start` from `deploy`. |
+| Update the app | From `deploy`, run `git pull --ff-only` followed by `docker compose up --build -d`. |
+| Back up personal files | Use **Manage library → Personal library → Back up documents**. Keep the ZIP private. |
+| Back up everything | Stop the reader and back up the entire named volume. **Avoid `docker compose down -v` unless you want to delete the volume.** |
+| Set up a disconnected computer | Transfer the [Docker image](deploy/OFFLINE.md) and [signed collections](deploy/COLLECTIONS.md#backup-and-transfer). Personal backups transfer separately. |
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Reader won't start | Run `docker compose logs --tail=100 reader` from `deploy`. If port 8080 is busy, change the mapping in `compose.yaml` to `127.0.0.1:18982:8080` and rerun `docker compose up -d`. Open [the alternate address](http://127.0.0.1:18982/). |
+| A download failed | Open **Needs attention** to read the error. Check disk space and the publisher link, then use **Retry**. A failed update can leave the last copy available. |
+| No package catalog configured | This is normal for the built-in collections. **Import package** and `CATALOG_URL` are for [custom Wikipedia editions](docs/custom-editions.md). |
+| Atlas or archive won't open | Allow a few seconds after installation. Check that port `8081` is reachable from your browser. See [viewer port settings](deploy/COLLECTIONS.md#first-start) if you changed it. |
 
 ## Development and verification
+
+For the full app, use the Docker setup above. To work on the web interface or standalone Go reader, run these commands from the repository root with Node.js 24.19 and Go 1.26 or newer.
 
 ```sh
 npm ci
@@ -106,8 +127,8 @@ go vet ./...
 go build -o ../dist/reader .
 ```
 
-Use Go 1.26 or newer. Run the resulting executable from the repository root with `WEB_DIR=web/dist`, `LIBRARY_DIR=library` and `LISTEN=127.0.0.1:8080`, which are the defaults. For live UI development run `npm run dev` alongside that service. The Astro development server proxies the API to port 8080.
+Run the resulting executable from the repository root with `WEB_DIR=web/dist`, `LIBRARY_DIR=library` and `LISTEN=127.0.0.1:8080`, which are the defaults. For live UI development run `npm run dev` alongside that service. The Astro development server proxies the API to port 8080.
 
 For Chromium tests run `npx playwright install chromium` or set `CHROMIUM_PATH`. Set `READER_URL` to a disposable reader origin with no trailing slash. With an empty library, set `IMPORT_TEST=1` and run `npm run test:browser` to install fixtures. Unset it and repeat for reader checks. Set `FULL=1` instead to check an installed Simple English edition with the two acceptance images.
 
-See [verification results](docs/verification.md) for the scope of local tests. The [original inventory](docs/original-inventory.md) records the earlier prototype. Its root `src/`, `public/`, `scripts/` and legacy sync/index commands are preserved for comparison. They are outside the new reader build. Do not use the old sync command to refresh a library.
+See the [collection and PDF test instructions](docs/collections-verification.md#repeat-the-checks) for the full Docker service and [verification results](docs/verification.md) for the scope of local tests. The [original inventory](docs/original-inventory.md) records the earlier prototype. Its root `src/`, `public/`, `scripts/` and legacy sync/index commands are preserved for comparison. They are outside the new reader build. Do not use the old sync command to refresh a library.
