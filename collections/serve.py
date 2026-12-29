@@ -1,5 +1,7 @@
 """Internal document service, with the Go reader as the only public API."""
 import json
+import re
+import recognition
 import os
 import signal
 import subprocess
@@ -150,6 +152,7 @@ def configure(body):
 
 def info(inventory=False):
     return dict(
+        ocr=recognition.progress(),
         groups=catalog(inventory),
         states=STATES,
         archivePort=ARCHIVE_PORT,
@@ -198,6 +201,45 @@ class Handler(BaseHTTPRequestHandler):
                 shutil.copyfileobj(src, self.wfile)
         else:
             self.wfile.write(data)
+
+    def pdf_stream(self, path):
+        with path.open('rb') as src:
+            size = os.fstat(src.fileno()).st_size
+            start, end = 0, size - 1
+            requested = self.headers.get('Range')
+            if requested is not None:
+                match = re.fullmatch(r'bytes=(\d{0,18})-(\d{0,18})', requested)
+                if match and match[1]:
+                    start = int(match[1])
+                    if match[2]:
+                        end = min(end, int(match[2]))
+                elif match and match[2]:
+                    start = max(0, size - int(match[2]))
+                else:
+                    start = size
+                if start > end:
+                    self.send_response(416)
+                    self.send_header('Content-Range', f'bytes */{size}')
+                    self.send_header('Content-Length', '0')
+                    self.end_headers()
+                    return
+            self.send_response(206 if requested else 200)
+            self.send_header('Content-Type', 'application/pdf')
+            self.send_header('Content-Disposition', 'attachment')
+            self.send_header('Cache-Control', 'private, no-store')
+            self.send_header('Accept-Ranges', 'bytes')
+            if requested:
+                self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
+            remaining = end - start + 1
+            self.send_header('Content-Length', str(remaining))
+            self.end_headers()
+            src.seek(start)
+            while remaining:
+                block = src.read(min(remaining, 65536))
+                if not block:
+                    break
+                self.wfile.write(block)
+                remaining -= len(block)
 
     def upload(self, n, args, backup=False):
         if n <= 0 or (not backup and n > LIMIT):
@@ -277,6 +319,18 @@ class Handler(BaseHTTPRequestHandler):
                 path = Path(tmp) / 'personal.zip'
                 export(path, True)
                 return self.reply(path, kind='application/zip', name='household-manuals.zip')
+        if route in ('pdf', 'ocr'):
+            with database() as db:
+                row = db.execute("""SELECT d.* FROM docs d JOIN groups g ON d.grp=g.id
+                            WHERE g.enabled AND d.kind='pdf' AND d.id=? AND d.digest=?""",
+                            (int(args['id']), args.get('digest'))).fetchone()
+            if not row:
+                raise ValueError('Document unavailable or edition changed. Reload this document.')
+            if route == 'pdf':
+                return self.pdf_stream(location(row))
+            first = max(1, int(args.get('page', '1')))
+            last = first + max(1, min(16, int(args.get('limit', '1')))) - 1
+            return self.reply(recognition.batch(row['id'], row['digest'], first, last, 'open' in args))
         if route not in ('document', 'file', 'page'):
             return self.reply({'error': 'Not found'}, 404)
         row = document(int(args['id']))
@@ -363,7 +417,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     os.environ['SHELF_ENDPOINT'] = 'http://127.0.0.1:8091'
     reader = subprocess.Popen(['/reader'])
-    worker = viewer = None
+    worker = viewer = ocr = None
     previous = []
 
     def stop(*_):
@@ -373,6 +427,8 @@ def main():
     signal.signal(signal.SIGINT, stop)
     try:
         while reader.poll() is None:
+            if ocr is None or ocr.poll() is not None:
+                ocr = subprocess.Popen([sys.executable, str(ROOT_APP / 'recognition.py')])
             if worker is None or worker.poll() is not None:
                 with database() as db:
                     db.execute("UPDATE jobs SET status='queued' WHERE status='working'")
@@ -390,7 +446,7 @@ def main():
                 previous = active
             time.sleep(2)
     finally:
-        for proc in [worker, viewer, reader]:
+        for proc in [worker, viewer, reader, ocr]:
             if proc and proc.poll() is None:
                 proc.terminate()
         server.shutdown()

@@ -12,3 +12,4 @@ library/
 *.exe
 .env
 .web-cache/
+web/public/pdf-assets/

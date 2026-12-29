@@ -231,9 +231,17 @@ function setupSidebar(texts: Edition[]) {
     show('history')
     el('recent').append(link(hit.title, path(hit)))
   }
+  if (
+    storage &&
+    Object.keys(storage).some((k) => k.startsWith('knowledge:pdf:'))
+  )
+    show('history')
   el('clear').onclick = () => {
     recent.length = 0
     storage?.removeItem('recent')
+    if (storage)
+      for (const k of Object.keys(storage))
+        if (k.startsWith('knowledge:pdf:')) storage.removeItem(k)
     el('history').hidden = true
   }
 }
@@ -314,7 +322,13 @@ async function listing(texts: Edition[]) {
   if (data.partial)
     report('Some collections are unavailable. Showing available results.')
   for (const hit of data.results) {
-    addRow(hit, path(hit), !browse)
+    const href =
+      hit.kind !== 'pdf'
+        ? path(hit)
+        : browse
+          ? url({ doc: String(hit.id) })
+          : path(hit) + '#' + new URLSearchParams({ find: query.q })
+    addRow(hit, href, !browse)
   }
   if (!data.results.length) {
     if (browse && !source && !letter && !offset) {

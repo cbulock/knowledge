@@ -20,6 +20,14 @@ The combined test volume measured 19,163,964,099 bytes with 91 documents and arc
 | Builds | TypeScript, Astro production build, Node tests, Go tests and vet, ten Python tests without networking, Playwright imports, fixture reader, full reader and collection tests passed. |
 | Images | Verified both exported SHA-256 values and loaded both tarballs. Started the AMD64 build under emulation with networking disabled and read its 14-group catalog. Fresh sample imports and reading passed on the loaded ARM64 image. Docker layer caches were present. |
 
+## PDF reader and text recognition
+
+In a disposable Docker Desktop ARM64 library with two CPUs and a 1,536 MiB memory limit, the collection suite passed 11 browser tests with the miniature Wikipedia fixture. Four checks that require downloaded data were skipped. The mixed PDF test also passed with the AMD64 image under emulation. The automated Python suite passed 21 checks, including old indexes, OCR checkpoints, failed pages, low disk space, rollback and restore.
+
+The browser tests generate PDFs locally. They cover an image-only final page, original file bytes, byte ranges, highlights, page history, saved positions, unavailable storage, thumbnail navigation, touch zoom, rotation and the basic image fallback. Run them with `COLLECTION_TEST=1` and `--grep PDF` against a disposable instance. A separate local HTTP check opened page 8 of a 10-page, 3.7 MB scan with partial requests. The server restarted during recognition and finished all 10 pages. A word on the rotated first page appeared in library search.
+
+In a small workstation comparison with five requests per condition, median search time was 8 ms both idle and during recognition. Median time from navigation to page 17's canvas and text layer was 360 ms idle and 351 ms during recognition. The container peak was about 116 MiB across that run. The staging directory stayed at 4 KiB at the sampled points. A separate packaged restart run peaked at about 144 MiB. These figures exclude browser memory and do not predict results on a Raspberry Pi or a full library.
+
 ## Repeat the checks
 
 Use an expendable volume. Browser tests write a sample manual, change schedules and toggle visibility. Set `READER_URL` to the test URL and run the import test on an empty reader. These examples use a POSIX shell.

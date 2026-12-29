@@ -62,6 +62,15 @@ def init():
         CREATE TABLE IF NOT EXISTS pages(id INTEGER PRIMARY KEY,doc INTEGER REFERENCES docs ON DELETE CASCADE,
             page INTEGER,body TEXT);
         CREATE INDEX IF NOT EXISTS by_doc ON pages(doc,page);
+        CREATE TABLE IF NOT EXISTS recognition(
+            doc INTEGER PRIMARY KEY REFERENCES docs ON DELETE CASCADE,
+            digest TEXT NOT NULL, version INTEGER NOT NULL, next INTEGER DEFAULT 0,
+            total INTEGER DEFAULT 0, priority INTEGER DEFAULT 0, touched INTEGER DEFAULT 0,
+            attempts INTEGER DEFAULT 0, due INTEGER DEFAULT 0, error TEXT DEFAULT '');
+        CREATE TABLE IF NOT EXISTS recognized(
+            doc INTEGER REFERENCES recognition ON DELETE CASCADE, page INTEGER,
+            words BLOB, error TEXT DEFAULT '', PRIMARY KEY(doc,page));
+        CREATE INDEX IF NOT EXISTS recognition_failures ON recognized(doc,page) WHERE error<>'';
         CREATE VIRTUAL TABLE IF NOT EXISTS terms USING fts5(title,body,tokenize='unicode61 remove_diacritics 2');
         CREATE TRIGGER IF NOT EXISTS unindex_page BEFORE DELETE ON pages BEGIN
             DELETE FROM terms WHERE rowid=OLD.id;
@@ -86,6 +95,15 @@ def init():
             if row[0] not in INDEX:
                 db.execute('UPDATE jobs SET enabled=0 WHERE id=?', (row[0],))
         db.execute("DELETE FROM prepared WHERE batch LIKE 'transfer-%'")
+        # Do not let an old OCR index outlive the word positions used to highlight it.
+        db.execute("""UPDATE terms SET body=(SELECT body FROM pages WHERE id=terms.rowid)
+                    WHERE rowid IN (SELECT p.id FROM pages p JOIN recognized w
+                    ON w.doc=p.doc AND w.page=p.page JOIN recognition r ON r.doc=w.doc
+                    WHERE r.version<>?)""", (OCR_VERSION,))
+        db.execute("DELETE FROM recognition WHERE version<>?", (OCR_VERSION,))
+        db.execute("""INSERT OR IGNORE INTO recognition(doc,digest,version,priority)
+                      SELECT id,digest,?,CASE WHEN source='topo' THEN -1 ELSE 0 END
+                      FROM docs WHERE kind='pdf'""", (OCR_VERSION,))
 
 
 def free_check(size):
@@ -111,6 +129,17 @@ def digest_file(path):
         return hashlib.file_digest(f, 'sha256').hexdigest()
 
 
+OCR_VERSION = 1
+
+
+def pdf_count(path):
+    info = subprocess.check_output(['pdfinfo', str(path)], stderr=subprocess.DEVNULL, timeout=30)
+    count = re.search(rb'^Pages:\s+(\d+)', info, re.M)
+    if not count or not 1 <= int(count[1]) <= 25000:
+        raise ValueError('Invalid PDF page count')
+    return int(count[1])
+
+
 def pdf_pages(path):
     with path.open('rb') as f:
         if not f.read(1024).lstrip().startswith(b'%PDF-'):
@@ -126,8 +155,10 @@ def pdf_pages(path):
         if output.tell() > 64 << 20:
             raise ValueError('Extracted text exceeds the page index limit')
         output.seek(0)
-        for raw in output.read().decode('utf-8', 'replace').rstrip('\f').split('\f'):
-            yield raw.strip()
+        # Only the final delimiter is structural. Earlier empty pages are real.
+        parts = output.read().decode('utf-8', 'replace').removesuffix('\f').split('\f')
+        for i in range(pdf_count(path)):
+            yield parts[i].strip() if i < len(parts) else ''
 
 
 def read_pages(path, kind):
@@ -251,6 +282,11 @@ def publish(db, item, pages, restore=False):
     )
     doc = db.execute(sql, item).fetchone()[0]
     db.execute('DELETE FROM pages WHERE doc=?', (doc,))
+    db.execute('DELETE FROM recognition WHERE doc=?', (doc,))
+    if item['kind'] == 'pdf':
+        db.execute("""INSERT INTO recognition(doc,digest,version,next,total,priority)
+                      VALUES(?,?,?,1,?,?)""",
+                   (doc, digest, OCR_VERSION, len(pages), -1 if item['source'] == 'topo' else 1))
     for n, body in enumerate(pages, 1):
         row = db.execute('INSERT INTO pages(doc,page,body) VALUES(?,?,?)', (doc, n, body)).lastrowid
         db.execute(

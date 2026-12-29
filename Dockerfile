@@ -16,7 +16,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -trimpath -ldflags="-s 
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update -qq && apt-get install -y --no-install-recommends \
     ca-certificates python3 python3-requests python3-bs4 python3-nacl python3-libzim \
-    poppler-utils kiwix-tools unzip && rm -rf /var/lib/apt/lists/*
+    poppler-utils tesseract-ocr tesseract-ocr-eng kiwix-tools unzip && rm -rf /var/lib/apt/lists/*
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 
 FROM runtime

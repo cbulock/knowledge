@@ -16,6 +16,14 @@ Open the [Directory](http://127.0.0.1:8080/) to browse documents across enabled 
 
 The default binding is loopback. This is a single-owner application. Anyone with access to the service can install data. Use trusted packages and keep the service private. A checksum detects transfer errors but cannot authenticate a publisher. One container must own each writable library volume.
 
+## Read a PDF
+
+Open a PDF from the Directory to resume reading on this browser. Browse thumbnails, enter a page number or scroll through the document. Pinch to zoom on a touch screen. Use **+** and **−** to zoom, **0** to fit the width and **Page Up** or **Page Down** to change pages.
+
+Library search opens the matching page and highlights the words it finds. Use **Ctrl+F** or **⌘F** to search again, **Enter** and **Shift+Enter** to move between matches, and **Escape** to close Find. A quick lookup keeps your previous reading position until you navigate. **Clear history** removes saved positions.
+
+Open **Document details** for the original download, source information, extracted text and related map links. English text recognition runs locally for existing and new scans. You can read the original while processing continues. See [offline PDF processing](deploy/COLLECTIONS.md#offline-pdf-processing) for progress and limitations.
+
 ## Try a small library
 
 The [collection verification notes](docs/collections-verification.md) cover disconnected imports, household transfer checks, map coverage and the limits of the workstation tests.

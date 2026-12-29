@@ -4,6 +4,7 @@ import {
   PanelLeft, Search, Shuffle, Sun, Upload, X, ChevronRight, History,
   RadioTower, Cross, Droplets, Wheat, Flame, Wrench, Car, Navigation,
   TreePine, Radio, House, BookOpen, Archive, Folder, FileText,
+  ChevronLeft, ChevronDown, ChevronUp, Minus, Plus, Info, Maximize
 } from '@lucide/astro'
 import '@fontsource-variable/source-serif-4'
 import '@fontsource-variable/dm-sans'
@@ -101,6 +102,7 @@ const subjects = {
             <button data-filter="issues">Needs attention</button>
           </div>
           <p id="shelf-mode" class="shelf-note" hidden>Automatic downloads are paused on this server.</p>
+          <p id="ocr-progress" class="shelf-note" role="status" hidden></p>
           <p id="inventory-error" class="shelf-note problem" hidden>Couldn’t refresh the inventory. Showing the last known status.</p>
           <div class="shelf-note" id="shelf-note" role="status"></div>
           <div id="shelf-rows"></div>
@@ -117,6 +119,41 @@ const subjects = {
       </section>
     </main>
   </div>
+  <template id="pdf-reader">
+    <section id="pdf" aria-label="PDF reader" role="main">
+      <div class="pdf-head">
+        <div class="pdf-name"></div>
+        <div class="pdf-controls" role="group" aria-label="PDF controls">
+          <button id="pdf-pages" aria-label="Page thumbnails" title="Page thumbnails" aria-expanded="false"><PanelLeft/></button>
+          <button id="pdf-prev" aria-label="Previous page" title="Previous page"><ChevronLeft/></button>
+          <input id="pdf-number" type="number" inputmode="numeric" min="1" aria-label="Page number"/>
+          <span id="pdf-total"></span>
+          <button id="pdf-next" aria-label="Next page" title="Next page"><ChevronRight/></button>
+          <span class="pdf-divider"></span>
+          <button id="pdf-out" aria-label="Zoom out" title="Zoom out"><Minus/></button>
+          <button id="pdf-fit" aria-label="Fit width" title="Fit width"></button>
+          <button id="pdf-in" aria-label="Zoom in" title="Zoom in"><Plus/></button>
+          <button id="pdf-whole" aria-label="Fit page" title="Fit page"><Maximize/></button>
+        </div>
+        <div class="pdf-actions"><button id="pdf-find" aria-label="Find in PDF" title="Find in PDF" aria-expanded="false"><Search/></button><button id="pdf-info" aria-label="Document details" title="Document details"><Info/></button></div>
+      </div>
+      <div id="pdf-search" hidden>
+        <input id="pdf-query" type="search" aria-label="Search PDF" placeholder="Find in document" maxlength="300" autocomplete="off"/>
+        <span id="pdf-count" role="status"></span>
+        <button id="pdf-up" aria-label="Previous match" title="Previous match"><ChevronUp/></button><button id="pdf-down" aria-label="Next match" title="Next match"><ChevronDown/></button><button id="pdf-close" aria-label="Clear and close search" title="Clear and close search"><X/></button>
+      </div>
+      <div id="pdf-notice" role="status" hidden></div>
+      <div class="pdf-body">
+        <nav id="pdf-thumbs" aria-label="Page thumbnails" hidden></nav>
+        <div class="pdf-stage"><div id="pdf-scroll" tabindex="0" aria-label="Document pages"><div class="pdfViewer"></div></div></div>
+      </div>
+      <dialog id="pdf-details" aria-label="Document details">
+        <form method="dialog"><h2>Document details</h2><button aria-label="Close details"><X/></button></form>
+        <div id="pdf-meta"></div>
+        <details id="pdf-extracted"><summary>Extracted text</summary><pre class="plain"></pre></details>
+      </dialog>
+    </section>
+  </template>
   {Object.entries(subjects).map(([name, Icon]) => <template id={'icon-'+name}><Icon/></template>)}
   <template id="result"><a class="result"><span class="symbol"></span><div class="copy"><b></b><small></small></div><span class="format"></span><ChevronRight/></a></template>
   <template id="empty"><div class="empty"><Compass/><h2>Add your first collection</h2><a href="/?library=1" class="primary"><Upload/>Open library</a></div></template>

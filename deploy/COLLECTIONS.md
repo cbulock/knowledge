@@ -42,6 +42,16 @@ Expand a collection under **All collections** to manage its schedule. **Enabled*
 - The selected Michigan stations use [NOAA's 1991–2020 normals](https://www.ncei.noaa.gov/pub/data/cdo/documentation/normals-annualseasonal-1991-2020_documentation.pdf). These are historical percentiles. County well ZIPs retain their original tables and geology files for external GIS software. Search covers county names and filenames.
 - Use **Add document** for PDFs up to 256 MiB or UTF-8 text up to 32 MiB. File bytes are copied to the volume. Identical content resolves to the same record. Different revisions with the same name remain separate. Edit the title to include a model or mark the preferred revision.
 
+## Offline PDF processing
+
+The application image includes PDF.js and the fonts, character maps and worker it needs. The browser requests parts of the original PDF from the local reader. If it cannot load the viewer, the basic page image and original download remain available.
+
+When the server starts, it queues existing PDFs in enabled collections for a page count check. New downloads, personal uploads and restored files join the queue automatically. **Manage library** reports pages checked and failures. Newly opened files take priority. Large topographic sheets normally wait behind ordinary documents. Pausing automatic publisher downloads leaves local recognition running.
+
+One low-priority worker uses Poppler and Tesseract with English language data. It checks pages individually and runs recognition on pages with fewer than 80 letters or digits of embedded text. It can miss text in images on pages with substantial embedded text. Small map labels, handwriting and poor scans may be read incorrectly. Check important details on the original page.
+
+The worker saves progress after each page, pauses for low disk space and resumes after restarts. It retries failed pages twice and continues with other pages. Incomplete scans may only be found by title, model or text already indexed. Search results and highlight positions are local to a file version. The original PDF is unchanged. Shared transfers and personal backups rebuild recognition data on import. Reading positions stay in each browser.
+
 ## Backup and transfer
 
 Use **Personal library → Back up documents** and **Restore backup** for trusted household ZIPs. Restore adds missing files and preserves existing copies. Backups include originals and labels in plain form. Store them privately. Shared exports exclude personal files. Neither path backs up server settings, history, legacy Wikipedia packages or rollback editions. Keep the original `.okp` files. For a full snapshot stop the reader first and back up the whole named volume.

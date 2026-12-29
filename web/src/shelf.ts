@@ -35,12 +35,19 @@ type Group = {
   books?: { id: number; source: string; title: string; version: string }[]
 }
 type Data = {
+  ocr?: {
+    total: number
+    done: number
+    checking: number
+    paused: number
+    failed: { title: string; page: number }[]
+  }
   groups: Group[]
   states: string[]
   archivePort: number
   auto: boolean
 }
-type Doc = {
+export type Doc = {
   article?: WikiArticle
   atlas?: { digest: string; lat: number; lon: number }
   id: number
@@ -528,6 +535,26 @@ function revision(data: Data) {
   )
 }
 
+function showRecognition({ ocr }: Data) {
+  const note = $('ocr-progress')
+  note.hidden =
+    !ocr || (!ocr.checking && ocr.done === ocr.total && !ocr.failed.length)
+  if (!ocr || note.hidden) return
+  const errors = ocr.failed
+    .map((f) => f.title + (f.page ? ' p. ' + f.page : ''))
+    .join(', ')
+  note.textContent =
+    (ocr.paused
+      ? 'Text recognition paused for disk space'
+      : 'Text recognition') +
+    ' · ' +
+    ocr.done +
+    ' of ' +
+    ocr.total +
+    ' pages checked' +
+    (ocr.checking ? ' · Checking older documents' : '') +
+    (errors ? ' · Failed on ' + errors : '')
+}
 let inventoryChecked = 0
 let refreshing = false
 async function poll() {
@@ -537,6 +564,8 @@ async function poll() {
   try {
     const next = await request<Data>('groups')
     if (shelf !== current) return
+    showRecognition(next)
+    current.ocr = next.ocr
     if (
       revision(current) !== revision(next) ||
       Date.now() - inventoryChecked >= 60000
@@ -570,6 +599,7 @@ async function poll() {
 }
 let refreshNavigation: () => void
 export function controls(onRefresh?: () => void) {
+  showRecognition(shelf!)
   if (onRefresh) refreshNavigation = onRefresh
   refreshNavigation?.()
   $('shelf').hidden = false
@@ -676,39 +706,54 @@ export async function readDocument(params: URLSearchParams) {
     tools.append(atlas)
   }
   if (doc.kind === 'pdf') {
-    const go = node('input')
-    go.type = 'number'
-    go.min = '1'
-    go.max = String(doc.pages)
-    go.value = String(page)
-    go.setAttribute('aria-label', 'Page number')
-    go.onchange = () => {
-      if (go.checkValidity() && go.value) {
-        rememberRoute(addr(+go.value))
-        location.assign(addr(+go.value))
+    let loaded = false
+    $('status').textContent = 'Opening PDF…'
+    try {
+      const { openReader } = await import('./pdf.ts')
+      await openReader(doc, params)
+      $('status').textContent = ''
+      loaded = true
+    } catch (error) {
+      console.warn('PDF viewer unavailable', error)
+      document.getElementById('pdf')?.remove()
+      document.body.classList.remove('pdf-open')
+      $('status').textContent = 'Using basic page view.'
+    }
+    if (!loaded) {
+      const go = node('input')
+      go.type = 'number'
+      go.min = '1'
+      go.max = String(doc.pages)
+      go.value = String(page)
+      go.setAttribute('aria-label', 'Page number')
+      go.onchange = () => {
+        if (go.checkValidity() && go.value) {
+          rememberRoute(addr(+go.value))
+          location.assign(addr(+go.value))
+        }
       }
+      if (page > 1) tools.append(link('← Previous', addr(page - 1)))
+      tools.append(go, 'of ' + doc.pages)
+      if (page < doc.pages) tools.append(link('Next →', addr(page + 1)))
+      const frame = node('div', '', 'page-frame'),
+        img = node('img')
+      img.alt = doc.title + ', page ' + page
+      const src =
+        '/api/shelf/page?id=' + id + '&page=' + page + '&digest=' + doc.digest
+      img.src = src
+      img.onerror = () => {
+        $('status').textContent =
+          'Cannot render this page. Download the original to view it.'
+      }
+      tools.append(
+        action('Zoom', () => {
+          const large = frame.classList.toggle('zoom')
+          img.src = src + (large ? '&large=1' : '')
+        }),
+      )
+      frame.append(img)
+      content.append(frame)
     }
-    if (page > 1) tools.append(link('← Previous', addr(page - 1)))
-    tools.append(go, 'of ' + doc.pages)
-    if (page < doc.pages) tools.append(link('Next →', addr(page + 1)))
-    const frame = node('div', '', 'page-frame'),
-      img = node('img')
-    img.alt = doc.title + ', page ' + page
-    const src =
-      '/api/shelf/page?id=' + id + '&page=' + page + '&digest=' + doc.digest
-    img.src = src
-    img.onerror = () => {
-      $('status').textContent =
-        'Cannot render this page. Download the original to view it.'
-    }
-    tools.append(
-      action('Zoom', () => {
-        const large = frame.classList.toggle('zoom')
-        img.src = src + (large ? '&large=1' : '')
-      }),
-    )
-    frame.append(img)
-    content.append(frame)
     if (doc.neighbors?.length) {
       const adjacent = node('details')
       adjacent.append(node('summary', 'Neighboring sheets'))
@@ -719,7 +764,7 @@ export async function readDocument(params: URLSearchParams) {
       }
       content.append(adjacent)
     }
-    if (doc.searchable) {
+    if (!loaded && doc.searchable) {
       const text = node('details')
       text.append(
         node('summary', 'Extracted text'),
@@ -822,6 +867,15 @@ export async function readDocument(params: URLSearchParams) {
           location.reload()
         }
       }),
+    )
+  const meta = document.getElementById('pdf-meta')
+  if (meta)
+    meta.append(
+      $('origin'),
+      credit,
+      tools,
+      ...document.querySelectorAll('.personal-label'),
+      ...content.childNodes,
     )
   return recent
 }

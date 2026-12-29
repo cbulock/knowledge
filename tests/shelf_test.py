@@ -38,6 +38,102 @@ class LibraryTest(unittest.TestCase):
         )
         return store.activate(path, meta)
 
+    def pdf(self, version='A', group='food', pages=None):
+        path = store.CACHE / 'scan.pdf'
+        path.write_bytes(b'%PDF-' + version.encode())
+        with patch.object(store, 'read_pages', return_value=pages or ['', '']):
+            return store.activate(path, dict(grp=group, kind='pdf', key='eggs',
+                title='Field manual', publisher='Fixture', version=version,
+                source='personal' if group=='personal' else 'eggs'))
+
+    def test_scan_migration_restart_and_privacy(self):
+        import recognition
+        doc = self.pdf(group='personal', pages=['Cover'])
+        with store.database() as db:
+            db.execute('DELETE FROM recognition')
+        store.init()
+        with patch.object(recognition, 'pdf_count', return_value=3):
+            recognition.process(recognition.choose())
+        self.assertEqual(3, store.document(doc)['pages'])
+        words = [['reminder', 0.1, 0.3, 0.5, 0.1]]
+        with patch.object(recognition, 'recognize', return_value=words):
+            recognition.process(recognition.choose())
+            store.init()
+            self.assertEqual(2, recognition.choose()['next'])
+            recognition.process(recognition.choose())
+        self.assertEqual(2, recognition.progress()['done'])
+        digest = store.document(doc)['digest']
+        self.assertEqual({1:words, 2:words}, recognition.batch(doc,digest,1,3)['pages'])
+        store.label(doc, 'Revised title', True)
+        self.assertEqual(doc, store.search('revised reminder')[0]['id'])
+        backup = store.CACHE / 'scans.zip'
+        transfer.export(backup, True)
+        with zipfile.ZipFile(backup) as z:
+            self.assertNotIn(b'reminder', z.read('manifest.json'))
+        with store.database() as db:
+            db.execute('delete from docs')
+        with patch.object(store,'read_pages',return_value=['Cover','','']):
+            self.assertEqual(1,transfer.restore(backup,True))
+        self.assertFalse(store.search('reminder'))
+        self.assertEqual(1,recognition.choose()['next'])
+
+    def test_stale_recognition_and_rollback(self):
+        import recognition
+        doc = self.pdf()
+        stale = recognition.choose()
+        self.assertEqual(doc, self.pdf('B'))
+        current = recognition.choose()
+        with patch.object(recognition,'recognize',return_value=[['wrong',0,0,1,1]]):
+            recognition.process(stale)
+            self.assertFalse(store.search('wrong'))
+            with patch.object(store,'read_pages',return_value=['','']):
+                store.rollback(doc)
+            recognition.process(current)
+            self.assertFalse(store.search('wrong'))
+        self.assertEqual(stale['digest'],store.document(doc)['digest'])
+        self.assertEqual(0,recognition.progress()['done'])
+
+    def test_recognition_priorities_and_version_change(self):
+        import recognition
+        older = self.pdf(pages=['Original text'])
+        personal = self.pdf(version='P', group='personal')
+        with store.database() as db:
+            db.execute('UPDATE recognition SET priority=0 WHERE doc=?', (older,))
+        self.assertEqual(personal, recognition.choose()['id'])
+        recognition.batch(older, store.document(older)['digest'], 1, 1, promote=True)
+        self.assertEqual(older, recognition.choose()['id'])
+        with patch.object(recognition,'recognize',return_value=[['obsolete',0,0,1,1]]):
+            recognition.process(recognition.choose())
+        self.assertTrue(store.search('obsolete'))
+        with store.database() as db:
+            db.execute('UPDATE recognition SET version=0')
+        store.init()
+        self.assertFalse(store.search('obsolete'))
+        self.assertEqual(older, store.search('Original')[0]['id'])
+
+    def test_recognition_pauses_and_isolates_errors(self):
+        import recognition
+        doc = self.pdf()
+        serve.configure(dict(group='food', enabled=False))
+        self.assertIsNone(recognition.choose())
+        serve.configure(dict(group='food', enabled=True))
+        with patch.object(recognition,'free_check',side_effect=ValueError('low disk')):
+            recognition.process(recognition.choose())
+        self.assertEqual(1,recognition.progress()['paused'])
+        self.assertIsNone(recognition.choose())
+        with patch.object(recognition,'recognize',side_effect=ValueError()):
+            for _ in range(3):
+                with store.database() as db:
+                    db.execute('UPDATE recognition SET due=0')
+                recognition.process(recognition.choose())
+        self.assertEqual(1, recognition.progress()['failed'][0]['page'])
+        self.assertEqual(2, recognition.choose()['next'])
+        with patch.object(recognition,'recognize',return_value=[['survivor',0,0,1,1]]):
+            recognition.process(recognition.choose())
+        self.assertEqual(2,store.search('survivor')[0]['page'])
+        self.assertEqual(2,store.document(doc)['pages'])
+        self.assertIsNone(recognition.choose())
+
     def test_controls_and_search(self):
         self.assertEqual(14, len(store.catalog()))
         self.assertTrue(all(g['enabled'] for g in store.catalog()))

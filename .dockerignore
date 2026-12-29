@@ -4,6 +4,7 @@
 web/dist/
 web/.astro/
 web/node_modules/
+web/public/pdf-assets/
 !reader/
 !reader/**
 !package*.json
