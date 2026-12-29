@@ -461,7 +461,8 @@ def search(q, group='', letter='', limit=21, offset=0):
     group, _, source = group.partition(':')
     columns = (
         "d.id,display_title(d.source,d.title) AS title,d.grp,d.kind,d.publisher,"
-        "d.added,d.size,d.version,d.preferred,d.digest"
+        "d.added,d.size,d.version,d.preferred,d.digest,"
+        "CASE WHEN d.kind='pdf' THEN (SELECT max(page) FROM pages WHERE doc=d.id) END AS pages"
     )
     scope = ' FROM docs d JOIN groups g ON d.grp=g.id WHERE g.enabled'
     if group:
@@ -481,7 +482,7 @@ def search(q, group='', letter='', limit=21, offset=0):
                 scope += " AND display_title(d.source,d.title) LIKE ?"
                 values.append(letter + '%')
             return [
-                dict(r, page=1, snippet='', rank=0)
+                dict(r, page=None if r['kind'] == 'pdf' else 1, snippet='', rank=0)
                 for r in db.execute(
                     "SELECT "
                     + columns

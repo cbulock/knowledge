@@ -14,22 +14,16 @@ import {
 import 'pdfjs-dist/legacy/web/pdf_viewer.css'
 import './pdf.css'
 import { setupFind } from './pdf-find.ts'
+import { positionKey, savedPosition, type Position } from './pdf-position.ts'
 import type { Doc } from './shelf.ts'
 
 const el = (id: string) => document.getElementById('pdf-' + id)!
 const button = (id: string) => el(id) as HTMLButtonElement
-type Position = {
-  digest: string
-  page: number
-  x: number
-  y: number
-  zoom: string
-}
 const clamp = (n: number, min: number, max: number) =>
   Math.min(max, Math.max(min, n))
 
 export async function openReader(doc: Doc, params: URLSearchParams) {
-  const key = 'knowledge:pdf:' + doc.id
+  const key = positionKey(doc.id)
   const file = 'id=' + doc.id + '&digest=' + doc.digest
   const assets = new URL('/pdf-assets/', location.href).href
   GlobalWorkerOptions.workerSrc = new URL(
@@ -103,16 +97,8 @@ export async function openReader(doc: Doc, params: URLSearchParams) {
   let state = history.state?.pdf as Position | undefined
   const fromHistory = state?.digest === doc.digest
   let tracking = fromHistory ? !!history.state?.tracking : !params.has('page')
-  if (!fromHistory) {
-    state = undefined
-    if (tracking)
-      try {
-        const saved = JSON.parse(localStorage.getItem(key) || 'null')
-        if (saved?.digest === doc.digest) state = saved
-      } catch {
-        /* Optional browser storage. */
-      }
-  }
+  if (!fromHistory)
+    state = tracking ? savedPosition(doc.id, doc.digest, total) : undefined
   const start = clamp(
     Math.trunc(state?.page || Number(params.get('page')) || 1),
     1,

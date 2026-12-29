@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -89,7 +88,8 @@ func shelfSearch(ctx context.Context, q, group, letter string, offset int) ([]Re
 	var rows []struct {
 		ID                                                   int64
 		Title, Grp, Publisher, Snippet, Kind, Entry, Version string
-		Page, Preferred                                      int
+		Digest                                               string
+		Page, Pages, Preferred                               int
 	}
 	params := url.Values{"q": {q}, "group": {group}, "letter": {letter}, "limit": {strconv.Itoa(offset + 21)}}
 	if q == "" {
@@ -118,10 +118,14 @@ func shelfSearch(ctx context.Context, q, group, letter string, offset int) ([]Re
 		if row.Version != "" {
 			name += " · " + row.Version
 		}
-		if row.Kind == "pdf" {
-			name += fmt.Sprintf(" · Page %d", row.Page)
+		hit := Result{
+			ID: row.ID, Title: row.Title, Source: "@" + row.Grp, Name: name,
+			Snippet: row.Snippet, Rank: rank, Page: row.Page, Entry: row.Entry, Kind: row.Kind,
 		}
-		hits = append(hits, Result{ID: row.ID, Title: row.Title, Source: "@" + row.Grp, Name: name, Snippet: row.Snippet, Rank: rank, Page: row.Page, Entry: row.Entry, Kind: row.Kind})
+		if row.Kind == "pdf" {
+			hit.Pages, hit.Digest = row.Pages, row.Digest
+		}
+		hits = append(hits, hit)
 	}
 	return hits, nil
 }

@@ -27,6 +27,8 @@ type Result struct {
 	Name    string  `json:"name"`
 	Rank    float64 `json:"-"`
 	Page    int     `json:"page,omitempty"`
+	Pages   int     `json:"pages,omitempty"`
+	Digest  string  `json:"digest,omitempty"`
 	Entry   string  `json:"entry,omitempty"`
 	Kind    string  `json:"kind,omitempty"`
 }

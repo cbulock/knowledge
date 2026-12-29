@@ -46,6 +46,15 @@ class LibraryTest(unittest.TestCase):
                 title='Field manual', publisher='Fixture', version=version,
                 source='personal' if group=='personal' else 'eggs'))
 
+    def test_directory_reports_length_and_search_reports_destination(self):
+        doc = self.pdf(pages=['Cover', 'Needle', ''])
+        listing, = store.search('', 'food')
+        self.assertIsNone(listing['page'])
+        self.assertEqual(3, listing['pages'])
+        self.assertEqual(store.document(doc)['digest'], listing['digest'])
+        result, = store.search('Needle')
+        self.assertEqual((2, 3), (result['page'], result['pages']))
+
     def test_scan_migration_restart_and_privacy(self):
         import recognition
         doc = self.pdf(group='personal', pages=['Cover'])

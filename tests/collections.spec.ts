@@ -313,11 +313,17 @@ test('PDF reader restores zoom and position only after navigation', async ({
     })
   ).json()
   const url = '/?doc=' + id
+  const list = '/?browse=1&source=@personal&letter=L'
+  const directory = await page.context().newPage()
+  await directory.goto(list)
+  const guide = directory.locator('.result[href="' + url + '"] small')
+  await expect(guide).toContainText('32 pages')
   await page.goto(url)
   await page.locator('#pdf-pages').click()
   await page.getByRole('button', { name: 'Go to page 4', exact: true }).click()
   await page.locator('#pdf-pages').click()
   await expect(page.locator('#pdf-number')).toHaveValue('4')
+  await expect(guide).toContainText('Page 4 of 32')
   await page.locator('#pdf-in').click()
   const zoom = await page.locator('#pdf-fit').textContent()
   const offset = await page.locator('#pdf-scroll').evaluate((e) => {
@@ -326,9 +332,13 @@ test('PDF reader restores zoom and position only after navigation', async ({
   })
   await page.goto(url + '&page=1')
   await expect(page.locator('#pdf-number')).toHaveValue('1')
-  await page.goto(url + '&page=17#find=Frostline')
+  await page.goto('/?q=Frostline&source=@personal')
+  const result = page.locator('.result[href*="doc=' + id + '&"]')
+  await expect(result.locator('small')).toContainText('Opens on page 17 of 32')
+  await result.click()
   await expect(page.locator('.chosen').first()).toBeInViewport()
   await page.locator('#pdf-in').click()
+  await expect(guide).toContainText('Page 4 of 32')
   await page.goto(url)
   await expect(page.locator('#pdf-number')).toHaveValue('4')
   await expect(page.locator('#pdf-fit')).toHaveText(zoom!)
@@ -347,9 +357,23 @@ test('PDF reader restores zoom and position only after navigation', async ({
     page.locator('.page[data-page-number="32"] canvas').first(),
   ).toBeVisible()
   expect(await page.locator('.pdfViewer canvas').count()).toBeLessThan(16)
-  await page.goto('/')
+  await expect(guide).toContainText('Page 32 of 32')
+  await page.goto(list)
+  const label = page.locator('.result[href="' + url + '"] small')
+  await expect(label).toContainText('Page 32 of 32')
   await page.locator('#history summary').click()
   await page.locator('#clear').click()
+  await expect(label).toContainText('32 pages')
+  await expect(guide).toContainText('32 pages')
+  await directory.close()
+  await page.evaluate((id) => {
+    localStorage.setItem(
+      'knowledge:pdf:' + id,
+      JSON.stringify({ digest: 'previous edition', page: 6 }),
+    )
+  }, id)
+  await page.reload()
+  await expect(label).toContainText('32 pages')
   await page.goto(url)
   await expect(page.locator('#pdf-number')).toHaveValue('1')
   await page.addInitScript(() =>
@@ -359,6 +383,8 @@ test('PDF reader restores zoom and position only after navigation', async ({
       },
     }),
   )
+  await page.goto(list)
+  await expect(label).toContainText('32 pages')
   await page.goto(url + '&page=10')
   await expect(page.locator('#pdf-number')).toHaveValue('10')
 })

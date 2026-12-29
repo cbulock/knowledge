@@ -1,4 +1,5 @@
 import DOMPurify from 'dompurify'
+import { positionKey, savedPosition } from './pdf-position.ts'
 import { shelf, loadShelf, controls, readDocument } from './shelf.ts'
 import {
   artwork,
@@ -21,6 +22,8 @@ type Edition = {
 type Hit = {
   kind?: string
   page?: number
+  pages?: number
+  digest?: string
   entry?: string
   id: number
   title: string
@@ -242,6 +245,7 @@ function setupSidebar(texts: Edition[]) {
     if (storage)
       for (const k of Object.keys(storage))
         if (k.startsWith('knowledge:pdf:')) storage.removeItem(k)
+    refreshPositions()
     el('history').hidden = true
   }
 }
@@ -255,6 +259,19 @@ function wikiSearch(source: string, name: string) {
     : 'Search this edition'
 }
 
+// A Directory can return from the browser cache or stay open in another tab.
+const positions = new Map<string, () => void>()
+function refreshPositions() {
+  for (const refresh of positions.values()) refresh()
+}
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) refreshPositions()
+})
+window.addEventListener('storage', (e) => {
+  if (e.key === null) refreshPositions()
+  else positions.get(e.key)?.()
+})
+
 function addRow(hit: Hit, href: string, snippets: boolean) {
   const a = template('result') as HTMLAnchorElement
   a.href = href
@@ -264,7 +281,25 @@ function addRow(hit: Hit, href: string, snippets: boolean) {
   symbol.classList.add(icon)
   symbol.append(template('icon-' + icon))
   a.querySelector('b')!.textContent = hit.title
-  a.querySelector('small')!.textContent = hit.name
+  const meta = a.querySelector('small')!
+  meta.textContent = hit.name
+  const { pages, digest } = hit
+  if (hit.kind === 'pdf' && pages && digest) {
+    const refresh = () => {
+      const page = snippets
+        ? hit.page
+        : savedPosition(hit.id, digest, pages)?.page
+      const label =
+        pages === 1
+          ? '1 page'
+          : page
+            ? (snippets ? 'Opens on page ' : 'Page ') + page + ' of ' + pages
+            : pages + ' pages'
+      meta.textContent = [hit.name, label].filter(Boolean).join(' · ')
+    }
+    refresh()
+    if (!snippets && pages > 1) positions.set(positionKey(hit.id), refresh)
+  }
   const type = hit.entry
     ? 'Article'
     : ({ json: 'Web', txt: 'Text', zim: 'Archive' } as Record<string, string>)[
